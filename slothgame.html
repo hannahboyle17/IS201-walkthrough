@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Jungle Duo – Level 1</title>
+<style>
+    body {
+        margin: 0;
+        background: #b2e3c2;
+        font-family: Arial;
+    }
+
+    canvas {
+        background: url('https://i.imgur.com/Vt6C8Xb.jpeg');
+        background-size: cover;
+        display: block;
+        margin: 0 auto;
+        border: 3px solid #222;
+    }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="900" height="600"></canvas>
+
+<script>
+// =======================
+// IMAGE ASSETS
+// =======================
+
+const slothImg = new Image();
+slothImg.src = "https://i.imgur.com/4W6mquZ.png";
+
+const orangutanImg = new Image();
+orangutanImg.src = "https://i.imgur.com/8J1l0Zj.png";
+
+const bananaImg = new Image();
+bananaImg.src = "https://i.imgur.com/1P9zF4H.png";
+
+const beehiveImg = new Image();
+beehiveImg.src = "https://i.imgur.com/7u5P9T5.png";
+
+const doorImg = new Image();
+doorImg.src = "https://i.imgur.com/wULQuWx.png";
+
+
+// =======================
+// CANVAS SETUP
+// =======================
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+
+// =======================
+// GAME CONSTANTS
+// =======================
+const gravity = 0.5;
+const moveSpeed = 3;
+const jumpPower = -10;  // slightly stronger jump so they can reach platform 1
+
+
+// =======================
+// PLATFORM DATA
+// =======================
+const platforms = [
+    { x: 0, y: 550, w: 900, h: 50 },         // ground
+    { x: 100, y: 420, w: 300, h: 20 },       // mid platform left
+    { x: 550, y: 420, w: 250, h: 20 },       // mid platform right WITH gap
+    { x: 350, y: 300, w: 220, h: 20 },       // upper platform
+    { x: 620, y: 250, w: 180, h: 20 }        // door platform
+];
+
+
+// =======================
+// DOOR
+// =======================
+const door = {
+    x: 660,
+    y: 170,
+    w: 80,
+    h: 80,
+    open: false
+};
+
+// door sits on a platform, not floating
+
+
+// =======================
+// HAZARD – BEEHIVE
+// =======================
+const beehive = {
+    x: 480,
+    y: 360,
+    w: 40,
+    h: 40
+};
+
+
+// =======================
+// PLAYER CLASS
+// =======================
+class Player {
+    constructor(x, y, img) {
+        this.x = x;
+        this.y = y;
+        this.w = 45;
+        this.h = 45;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = false;
+        this.img = img;
+    }
+
+    draw() {
+        ctx.drawImage(this.img, this.x, this.y, this.w, this.h);
+    }
+}
+
+
+// =======================
+// PLAYERS
+// =======================
+const sloth = new Player(120, 505, slothImg);
+const orangutan = new Player(700, 505, orangutanImg);
+
+
+// =======================
+// INPUT HANDLING
+// =======================
+const keys = {};
+
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+
+// =======================
+// COLLISION HELPER
+// =======================
+function rectCollision(a, b) {
+    return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+    );
+}
+
+
+// =======================
+// PHYSICS + COLLISION
+// =======================
+function applyPhysics(player) {
+
+    // horizontal movement
+    player.vx = 0;
+    if (player === sloth) {
+        if (keys["a"]) player.vx = -moveSpeed;
+        if (keys["d"]) player.vx = moveSpeed;
+        if (keys["w"] && player.onGround) {
+            player.vy = jumpPower;
+        }
+    }
+
+    if (player === orangutan) {
+        if (keys["ArrowLeft"]) player.vx = -moveSpeed;
+        if (keys["ArrowRight"]) player.vx = moveSpeed;
+        if (keys["ArrowUp"] && player.onGround) {
+            player.vy = jumpPower;
+        }
+    }
+
+    // apply velocities
+    player.x += player.vx;
+    player.vy += gravity;
+    player.y += player.vy;
+    player.onGround = false;
+
+    // PLATFORM COLLISIONS (solid)
+    platforms.forEach(p => {
+        if (rectCollision(player, p)) {
+
+            // Landing on top
+            if (player.vy > 0 && player.y + player.h <= p.y + player.vy) {
+                player.y = p.y - player.h;
+                player.vy = 0;
+                player.onGround = true;
+            }
+            // Hitting underside
+            else if (player.vy < 0 && player.y >= p.y + p.h - player.vy) {
+                player.y = p.y + p.h;
+                player.vy = 0;
+            }
+            // Horizontal collisions
+            else {
+                if (player.vx > 0) player.x = p.x - player.w;
+                if (player.vx < 0) player.x = p.x + p.w;
+            }
+        }
+    });
+
+    // FALLING DEATH
+    if (player.y > 600) restart();
+
+    // BEEHIVE DEATH
+    if (rectCollision(player, beehive)) restart();
+}
+
+
+// =======================
+// CHECK DOOR STATE
+// =======================
+function checkDoor() {
+    const slothAtDoor = rectCollision(sloth, door);
+    const orangAtDoor = rectCollision(orangutan, door);
+
+    if (slothAtDoor && orangAtDoor) {
+        door.open = true;
+    }
+}
+
+
+// =======================
+// DRAW EVERYTHING
+// =======================
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // platforms
+    ctx.fillStyle = "#3a2410";
+    platforms.forEach(p => ctx.fillRect(p.x, p.y, p.w, p.h));
+
+    // hazard
+    ctx.drawImage(beehiveImg, beehive.x, beehive.y, beehive.w, beehive.h);
+
+    // door
+    ctx.drawImage(doorImg, door.x, door.y, door.w, door.h);
+    if (door.open) {
+        ctx.fillStyle = "white";
+        ctx.font = "28px Arial";
+        ctx.fillText("LEVEL COMPLETE!", 330, 60);
+    }
+
+    sloth.draw();
+    orangutan.draw();
+}
+
+
+// =======================
+// GAME LOOP
+// =======================
+function loop() {
+
+    applyPhysics(sloth);
+    applyPhysics(orangutan);
+
+    checkDoor();
+    draw();
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+
+// =======================
+// RESTART FUNCTION
+// =======================
+function restart() {
+    sloth.x = 120;
+    sloth.y = 505;
+    sloth.vy = 0;
+
+    orangutan.x = 700;
+    orangutan.y = 505;
+    orangutan.vy = 0;
+
+    door.open = false;
+}
+
+</script>
+
+</body>
+</html>
